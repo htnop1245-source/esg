@@ -55,6 +55,7 @@ function monthsLabel(months: number[]) {
 
 export default function Watchlist() {
   const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [freq, setFreq] = useState<Frequency | "all">("all");
   const [checking, setChecking] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -70,9 +71,12 @@ export default function Watchlist() {
     fetch("/api/watchlist")
       .then((r) => r.json() as Promise<Data>)
       .then((d) => {
+        const err = (d as Data & { error?: string }).error;
+        if (err) return setError(err);
         setNow(Date.now());
         setData(d);
-      });
+      })
+      .catch((e) => setError(String(e)));
   }, []);
 
   async function checkNow(e: Entry) {
@@ -105,6 +109,12 @@ export default function Watchlist() {
     [data, month],
   );
 
+  if (error)
+    return (
+      <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        ⚠️ {error}
+      </div>
+    );
   if (!data) return <p className="py-10 text-center text-slate-500">載入中…</p>;
 
   const entries = freq === "all" ? data.entries : data.entries.filter((e) => e.frequency === freq);

@@ -16,6 +16,21 @@ const KEY_PREFIX = "esg:";
 
 export const storageKind = redis ? "redis" : "file";
 
+/** 儲存設定有問題時回傳給使用者看的說明（沒問題回傳 null） */
+export function storageProblem(): string | null {
+  if (!redis && process.env.VERCEL) {
+    return "尚未設定資料庫：請到 Vercel 專案的 Storage 分頁建立「Upstash for Redis」並連結到此專案，然後重新部署（Redeploy）。";
+  }
+  return null;
+}
+
+/** 把錯誤轉成 API 回應 */
+export function errorResponse(e: unknown, status = 500) {
+  const message = storageProblem() ?? (e instanceof Error ? e.message : String(e));
+  console.error("[ESG]", e);
+  return Response.json({ error: message }, { status });
+}
+
 if (!redis && process.env.VERCEL) {
   console.error(
     "[ESG] 在 Vercel 上找不到 Redis 環境變數（KV_REST_API_URL / KV_REST_API_TOKEN），資料將無法儲存。" +

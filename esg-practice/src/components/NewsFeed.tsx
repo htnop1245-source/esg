@@ -54,6 +54,8 @@ export default function NewsFeed() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null); // 部署設定問題（例如沒有資料庫）
+  const [bootstrapping, setBootstrapping] = useState(false); // 資料庫是空的，正在抓第一批
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const latestSeen = useRef<string>("");
   const knownIds = useRef<Set<string>>(new Set());
@@ -107,14 +109,42 @@ export default function NewsFeed() {
     const readAt = stored;
     const perm = "Notification" in window ? Notification.permission : "unsupported";
 
-    fetch("/api/news")
-      .then((r) => r.json() as Promise<NewsResponse>)
-      .then((data) => {
+    (async () => {
+      try {
+        const res = await fetch("/api/news");
+        const data = (await res.json()) as NewsResponse & { error?: string };
         setLastReadAt(readAt);
         setPermission(perm);
+        if (!res.ok) {
+          setProblem(data.error ?? `讀取資料失敗（HTTP ${res.status}）`);
+          return;
+        }
         applyItems(data, false);
-      })
-      .finally(() => setLoading(false));
+        if (data.items.length > 0) return;
+
+        // 資料庫是空的（例如剛部署到 Vercel）：自動抓第一批，不用等每天的排程
+        setLoading(false);
+        setBootstrapping(true);
+        const r = await fetch("/api/refresh", { method: "POST" });
+        const result = (await r.json()) as { error?: string; errors?: string[] };
+        if (!r.ok) {
+          setProblem(result.error ?? `抓取資料失敗（HTTP ${r.status}）`);
+          return;
+        }
+        const full = (await (await fetch("/api/news")).json()) as NewsResponse;
+        applyItems(full, false);
+        if (full.items.length === 0) {
+          setProblem(
+            `抓取完成但沒有取得任何消息。${result.errors?.length ? `失敗原因：${result.errors.slice(0, 3).join("；")}` : ""}`,
+          );
+        }
+      } catch (e) {
+        setProblem(e instanceof Error ? e.message : String(e));
+      } finally {
+        setLoading(false);
+        setBootstrapping(false);
+      }
+    })();
   }, [applyItems]);
 
   // 定期檢查新消息
@@ -195,11 +225,17 @@ export default function NewsFeed() {
     setRefreshing(true);
     try {
       const res = await fetch("/api/refresh", { method: "POST" });
-      const { added, errors, checked } = (await res.json()) as {
+      const result = (await res.json()) as {
         added: number;
         errors: string[];
         checked: number;
+        error?: string;
       };
+      if (!res.ok) {
+        setToast(`更新失敗：${result.error ?? `HTTP ${res.status}`}`);
+        return;
+      }
+      const { added, errors, checked } = result;
       const qs = latestSeen.current ? `?since=${encodeURIComponent(latestSeen.current)}` : "";
       const data = (await (await fetch(`/api/news${qs}`)).json()) as NewsResponse;
       applyItems(data, true);
@@ -343,10 +379,22 @@ export default function NewsFeed() {
       {/* 消息列表 */}
       <section className="flex flex-col gap-3">
         {loading && <p className="py-10 text-center text-slate-500">載入中…</p>}
-        {!loading && items.length === 0 && (
-          <p className="py-10 text-center text-slate-500">
-            資料庫還是空的，伺服器正在抓第一批消息，請稍候或按「立即更新」。
+        {problem && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+            <p className="font-semibold">⚠️ 網站設定需要處理</p>
+            <p className="mt-1">{problem}</p>
+            <p className="mt-2 text-xs text-rose-600">
+              設定檢查：<a href="/api/status" target="_blank" className="underline">/api/status</a>
+            </p>
+          </div>
+        )}
+        {bootstrapping && (
+          <p className="rounded-xl bg-emerald-50 py-10 text-center text-emerald-800">
+            ⏳ 第一次啟動，正在從 70 多個來源抓取第一批消息，約需 1～2 分鐘，請不要關閉頁面…
           </p>
+        )}
+        {!loading && !bootstrapping && !problem && items.length === 0 && (
+          <p className="py-10 text-center text-slate-500">目前沒有消息，請按「立即更新」。</p>
         )}
         {!loading && items.length > 0 && visible.length === 0 && (
           <p className="py-10 text-center text-slate-500">沒有符合條件的消息。</p>

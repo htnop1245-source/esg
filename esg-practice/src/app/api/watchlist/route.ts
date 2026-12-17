@@ -1,6 +1,7 @@
 import { getNews, getSourceStates, nextDueAt } from "@/lib/news-store";
 import { connection } from "next/server";
 import { SOURCES } from "@/lib/sources";
+import { storageProblem } from "@/lib/storage";
 import { ANNUAL_REPORTS, BIG4_LINKS, WATCH_GROUPS, WATCHLIST } from "@/lib/watchlist";
 
 // 追蹤清單中，有直接讀官網的來源（不只靠新聞搜尋）
@@ -13,6 +14,8 @@ const OFFICIAL_SOURCES: Record<string, string[]> = {
 // GET /api/watchlist → 追蹤清單、各網站的檢查狀態與最近找到的消息
 export async function GET() {
   await connection(); // 每次都讀最新資料
+  const problem = storageProblem();
+  if (problem) return Response.json({ error: problem }, { status: 503 });
   const [states, { items }] = await Promise.all([getSourceStates(), getNews()]);
   const now = new Date();
 
