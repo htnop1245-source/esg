@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: system-ui, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+}
+
+body {
+  background: linear-gradient(180deg, #ecfdf5 0%, #f8fafc 320px);
+  color: #0f172a;
+  font-family: var(--font-sans);
+}
