@@ -22,7 +22,7 @@ type NewsItem = {
 
 type ItemSummary = { text: string; basis: "article" | "title"; generatedAt: string };
 
-type NewsResponse = { lastUpdatedAt: string | null; items: NewsItem[] };
+type NewsResponse = { lastUpdatedAt: string | null; items: NewsItem[]; storageWarning?: string | null };
 
 const POLL_MS = 60 * 1000; // 每分鐘檢查一次有沒有新消息
 const READ_KEY = "esg:lastReadAt";
@@ -56,6 +56,7 @@ export default function NewsFeed() {
   const [toast, setToast] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null); // 部署設定問題（例如沒有資料庫）
   const [bootstrapping, setBootstrapping] = useState(false); // 資料庫是空的，正在抓第一批
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const latestSeen = useRef<string>("");
   const knownIds = useRef<Set<string>>(new Set());
@@ -119,19 +120,24 @@ export default function NewsFeed() {
           setProblem(data.error ?? `讀取資料失敗（HTTP ${res.status}）`);
           return;
         }
+        setStorageWarning(data.storageWarning ?? null);
         applyItems(data, false);
         if (data.items.length > 0) return;
 
         // 資料庫是空的（例如剛部署到 Vercel）：自動抓第一批，不用等每天的排程
         setLoading(false);
         setBootstrapping(true);
-        const r = await fetch("/api/refresh", { method: "POST" });
-        const result = (await r.json()) as { error?: string; errors?: string[] };
+        const r = await fetch("/api/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ includeItems: true }),
+        });
+        const result = (await r.json()) as { error?: string; errors?: string[]; news?: NewsResponse };
         if (!r.ok) {
           setProblem(result.error ?? `抓取資料失敗（HTTP ${r.status}）`);
           return;
         }
-        const full = (await (await fetch("/api/news")).json()) as NewsResponse;
+        const full = result.news ?? ((await (await fetch("/api/news")).json()) as NewsResponse);
         applyItems(full, false);
         if (full.items.length === 0) {
           setProblem(
@@ -379,6 +385,11 @@ export default function NewsFeed() {
       {/* 消息列表 */}
       <section className="flex flex-col gap-3">
         {loading && <p className="py-10 text-center text-slate-500">載入中…</p>}
+        {storageWarning && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+            ⚠️ {storageWarning}
+          </div>
+        )}
         {problem && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
             <p className="font-semibold">⚠️ 網站設定需要處理</p>

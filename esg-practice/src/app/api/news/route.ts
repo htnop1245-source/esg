@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getNews } from "@/lib/news-store";
-import { errorResponse, storageProblem } from "@/lib/storage";
+import { errorResponse, storageProblem, storageWarning } from "@/lib/storage";
 
 // GET /api/news?since=<ISO> → 回傳 firstSeenAt 晚於 since 的消息（不帶 since 則回傳全部）
 export async function GET(request: NextRequest) {
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   if (problem) return Response.json({ error: problem }, { status: 503 });
   try {
     const data = await getNews(since);
-    return Response.json(data, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ ...data, storageWarning }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return errorResponse(e);
   }
