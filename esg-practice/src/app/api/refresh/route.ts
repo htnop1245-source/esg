@@ -1,5 +1,8 @@
 import { refreshNews } from "@/lib/news-store";
 
+// 「立即更新」會檢查全部來源，在 Vercel 上需要較長的執行時間
+export const maxDuration = 300;
+
 // POST /api/refresh { force?, only? }
 // 預設（「立即更新」按鈕）：不管頻率，全部檢查一次
 // only：只檢查指定來源（追蹤清單頁的「立即檢查」）

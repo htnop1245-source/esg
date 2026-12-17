@@ -1,6 +1,9 @@
 import { describeAiError, summarizeItem } from "@/lib/ai";
 import { getItem, saveSummary } from "@/lib/news-store";
 
+// AI 讀原文＋摘要需要數十秒
+export const maxDuration = 120;
+
 // POST /api/summary { id, force? } → 產生（或回傳已快取的）單則 AI 摘要
 export async function POST(request: Request) {
   const { id, force } = (await request.json()) as { id?: string; force?: boolean };

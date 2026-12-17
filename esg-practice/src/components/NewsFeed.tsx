@@ -49,7 +49,7 @@ export default function NewsFeed() {
   const [topic, setTopic] = useState<string>("all");
   const [kind, setKind] = useState<"all" | "official" | "media">("all");
   const [sortBy, setSortBy] = useState<"importance" | "time">("importance");
-  const [now, setNow] = useState(() => Date.now()); // 計算「多新」用，每次收到資料時更新
+  const [now, setNow] = useState(0); // 計算「多新」用；收到資料時才設定（不能在預先產生頁面時取時間）
   const [keyword, setKeyword] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

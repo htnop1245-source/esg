@@ -58,17 +58,21 @@ export default function Watchlist() {
   const [freq, setFreq] = useState<Frequency | "all">("all");
   const [checking, setChecking] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [now] = useState(() => Date.now()); // 頁面開啟的時間，用來標示逾期
+  const [now, setNow] = useState(0); // 資料載入的時間，用來標示逾期與本月報告
 
   const load = useCallback(async () => {
     const res = await fetch("/api/watchlist");
+    setNow(Date.now());
     setData((await res.json()) as Data);
   }, []);
 
   useEffect(() => {
     fetch("/api/watchlist")
       .then((r) => r.json() as Promise<Data>)
-      .then(setData);
+      .then((d) => {
+        setNow(Date.now());
+        setData(d);
+      });
   }, []);
 
   async function checkNow(e: Entry) {

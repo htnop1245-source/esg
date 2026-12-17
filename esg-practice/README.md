@@ -18,7 +18,7 @@ npm install
 npm run dev
 ```
 
-開啟 http://localhost:3000 。伺服器啟動後會自動排程抓取，資料存在 `data/`（不納入版控）。
+開啟 http://localhost:3000 。伺服器啟動後會每小時自動檢查到期來源，資料存在 `data/`（不納入版控）。
 
 ### AI 摘要設定
 
@@ -29,6 +29,29 @@ ANTHROPIC_API_KEY=你的金鑰
 ```
 
 或安裝 Anthropic 的 `ant` CLI 後執行 `ant auth login`。
+
+## 部署到 Vercel
+
+1. Vercel → **Add New → Project**，匯入這個 GitHub repo
+   - 若程式碼在 repo 的子資料夾（例如 `esg` repo 的 `esg-practice/`），在 **Root Directory** 選該資料夾
+   - 看不到私人 repo：按「Adjust GitHub App Permissions」授權 Vercel 讀取該 repo
+2. 建立儲存空間：專案 → **Storage** → Create → **Upstash for Redis**（免費方案即可）→ 連結到此專案
+   （會自動加入 `KV_REST_API_URL`、`KV_REST_API_TOKEN`）
+3. 專案 → **Settings → Environment Variables** 加入：
+
+   | 名稱 | 用途 | 必要 |
+   |---|---|---|
+   | `SITE_PASSWORD` | 網站密碼（瀏覽器會跳出登入框，帳號任意），避免陌生人使用 AI 產生費用 | 強烈建議 |
+   | `CRON_SECRET` | 任意一串亂碼，保護每日排程網址 | 建議 |
+   | `ANTHROPIC_API_KEY` | AI 摘要 | 要用 AI 時 |
+
+4. 重新部署（Deployments → 最新一筆 → Redeploy），讓環境變數生效
+5. 第一次開啟網站後按「立即更新」抓第一批資料
+
+**排程**：`vercel.json` 設定 Vercel Cron Jobs 每天 06:00（台灣時間）左右呼叫 `/api/cron`，只檢查到期的來源，
+所以各網站每週／每月／每季／每年的頻率照樣運作。免費方案的 Cron 每天最多一次、時間可能在該小時內浮動。
+
+**和本機的差異**：本機沒有 Redis 環境變數時資料存在 `data/`、每小時自動檢查；Vercel 上資料存在 Redis、每天由 Cron 檢查。
 
 ## 調整
 

@@ -5,6 +5,8 @@ const TICK_MS = 60 * 60 * 1000;
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // Vercel 上沒有常駐的伺服器，改由 Vercel Cron Jobs 每天呼叫 /api/cron（見 vercel.json）
+  if (process.env.VERCEL) return;
 
   const g = globalThis as typeof globalThis & { __esgNewsTimer?: NodeJS.Timeout };
   if (g.__esgNewsTimer) return;

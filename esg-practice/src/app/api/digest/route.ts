@@ -1,8 +1,13 @@
 import { describeAiError, generateDigest } from "@/lib/ai";
 import { getDigest, getRecentItems, saveDigest } from "@/lib/news-store";
+import { connection } from "next/server";
+
+// AI 彙整約需 1 分鐘
+export const maxDuration = 300;
 
 // GET /api/digest → 上次產生的 AI 重點彙整
 export async function GET() {
+  await connection(); // 每次都讀最新資料
   const digest = await getDigest();
   return Response.json({ digest }, { headers: { "Cache-Control": "no-store" } });
 }

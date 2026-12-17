@@ -1,6 +1,5 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import type { Digest, ItemSummary } from "./ai";
+import { readJSON, writeJSON } from "./storage";
 import { SOURCES, type RawItem, type Source } from "./sources";
 
 export type NewsItem = RawItem & {
@@ -20,34 +19,30 @@ type Store = {
   items: NewsItem[];
 };
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "news.json");
-const DIGEST_FILE = path.join(DATA_DIR, "digest.json");
-// 年度報告的消息要能保留一年以上，所以上限放寬
-const MAX_ITEMS = 3000;
+const NEWS_KEY = "news";
+const DIGEST_KEY = "digest";
+// 年度報告的消息要能保留一年以上，所以上限放寬（約 1.5 MB，Upstash 免費方案可容納）
+const MAX_ITEMS = 2000;
 // 同時對外連線數，避免被 Google 新聞限流
 const CONCURRENCY = 3;
 const NEVER = new Date(0).toISOString();
 
+// 讀取失敗（例如 Redis 連線錯誤）時直接丟出錯誤，避免把空資料寫回、覆蓋掉真正的資料
 async function readStore(): Promise<Store> {
-  try {
-    const raw = JSON.parse(await fs.readFile(DATA_FILE, "utf8")) as Partial<Store>;
-    const items = (raw.items ?? []).map((i) => ({ ...i, kind: i.kind ?? "media" }));
-    // 舊版資料只有 seenSources：轉成檢查紀錄，時間用上次更新時間
-    const legacy = (raw as { seenSources?: string[] }).seenSources ?? [];
-    const sourceState: Record<string, SourceState> = { ...raw.sourceState };
-    for (const id of legacy) {
-      sourceState[id] ??= { lastCheckedAt: raw.lastUpdatedAt ?? new Date(0).toISOString() };
-    }
-    return { lastUpdatedAt: raw.lastUpdatedAt ?? null, sourceState, items };
-  } catch {
-    return { lastUpdatedAt: null, sourceState: {}, items: [] };
+  const raw = await readJSON<Partial<Store>>(NEWS_KEY);
+  if (!raw) return { lastUpdatedAt: null, sourceState: {}, items: [] };
+  const items = (raw.items ?? []).map((i) => ({ ...i, kind: i.kind ?? "media" }));
+  // 舊版資料只有 seenSources：轉成檢查紀錄，時間用上次更新時間
+  const legacy = (raw as { seenSources?: string[] }).seenSources ?? [];
+  const sourceState: Record<string, SourceState> = { ...raw.sourceState };
+  for (const id of legacy) {
+    sourceState[id] ??= { lastCheckedAt: raw.lastUpdatedAt ?? NEVER };
   }
+  return { lastUpdatedAt: raw.lastUpdatedAt ?? null, sourceState, items };
 }
 
 async function writeStore(store: Store) {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf8");
+  await writeJSON(NEWS_KEY, store);
 }
 
 export async function getNews(since?: string) {
@@ -81,16 +76,11 @@ export async function getRecentItems(days: number) {
 }
 
 export async function getDigest(): Promise<Digest | null> {
-  try {
-    return JSON.parse(await fs.readFile(DIGEST_FILE, "utf8")) as Digest;
-  } catch {
-    return null;
-  }
+  return readJSON<Digest>(DIGEST_KEY);
 }
 
 export async function saveDigest(digest: Digest) {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DIGEST_FILE, JSON.stringify(digest, null, 2), "utf8");
+  await writeJSON(DIGEST_KEY, digest);
 }
 
 // 簡單的寫檔鎖：同一時間只有一個讀改寫流程
